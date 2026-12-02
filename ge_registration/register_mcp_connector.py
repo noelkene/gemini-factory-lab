@@ -108,6 +108,9 @@ def register_connector(
                 "refreshInterval": "86400s",
                 "autoRunDisabled": True,
                 "params": {"oauth_access_token": "sandbox-mcp-init-token"},
+                "destinationConfigs": [
+                    {"key": "instance_uri", "destinations": [{"host": mcp_uri}]}
+                ],
                 "entities": [{"entityName": "mcp_data"}],
                 "actionConfig": {
                     "isActionConfigured": True,
@@ -166,17 +169,75 @@ def register_connector(
     print(f"[OK] Attached '{ds_id}' to '{engine_id}'.")
 
 
+def publish_tools_to_agent_registry(
+    project_id: str,
+    project_number: str,
+    collection_id: str,
+) -> int:
+    """Syncs refreshed DataConnector.dynamicTools into bapConfig.enabledActions so
+    Discovery Engine publishes them to Agent Registry McpServer.tools (required for
+    Gemini Enterprise egress authorization of tools/call).
+    """
+    token = _get_adc_token()
+    dc_url = (
+        f"https://discoveryengine.googleapis.com/v1alpha/projects/{project_number}"
+        f"/locations/global/collections/{collection_id}/dataConnector"
+    )
+    code, dc = _api("GET", dc_url, token, project_id)
+    if code >= 400:
+        print(f"[FAIL] Could not read DataConnector '{collection_id}': HTTP {code} {dc}", file=sys.stderr)
+        sys.exit(1)
+
+    dynamic_tools = dc.get("dynamicTools") or []
+    if not dynamic_tools:
+        print(
+            f"[WARN] '{collection_id}' has 0 dynamicTools yet. Click 'Refresh tools' for this "
+            "connector in Cloud Console -> Gemini Enterprise -> Data Stores, then re-run with --publish-tools."
+        )
+        return 0
+
+    tool_names = [t["name"] for t in dynamic_tools if t.get("name")]
+    patch_body = {
+        "bapConfig": {
+            "supportedConnectorModes": ["ACTIONS"],
+            "enabledActions": tool_names,
+        }
+    }
+    code, res = _api("PATCH", f"{dc_url}?updateMask=bapConfig", token, project_id, patch_body)
+    if code >= 400:
+        print(f"[FAIL] Publish PATCH HTTP {code}: {json.dumps(res, indent=2)}", file=sys.stderr)
+        sys.exit(1)
+    print(f"[PUBLISHED] Synced {len(tool_names)} tools on '{collection_id}' to Agent Registry McpServer.")
+    return len(tool_names)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Register a Remote HTTP MCP server in Gemini Enterprise")
     parser.add_argument("--project-id", required=True)
     parser.add_argument("--project-number", required=True)
     parser.add_argument("--engine-id", default="global-gemini-enterprise")
     parser.add_argument("--collection-id", required=True)
-    parser.add_argument("--display-name", required=True)
-    parser.add_argument("--service-url", required=True)
-    parser.add_argument("--description", required=True)
+    parser.add_argument("--display-name", default="")
+    parser.add_argument("--service-url", default="")
+    parser.add_argument("--description", default="")
     parser.add_argument("--auth-mode", default="OAUTH", choices=["OAUTH", "NO_AUTH"])
+    parser.add_argument(
+        "--publish-tools",
+        action="store_true",
+        help="Only sync refreshed dynamicTools into bapConfig.enabledActions to publish them to Agent Registry.",
+    )
     args = parser.parse_args(argv)
+
+    if args.publish_tools:
+        publish_tools_to_agent_registry(
+            project_id=args.project_id,
+            project_number=args.project_number,
+            collection_id=args.collection_id,
+        )
+        return 0
+
+    if not args.display_name or not args.service_url or not args.description:
+        parser.error("--display-name, --service-url, and --description are required unless --publish-tools is set.")
 
     register_connector(
         project_id=args.project_id,
@@ -187,6 +248,11 @@ def main(argv: list[str] | None = None) -> int:
         service_url=args.service_url,
         description=args.description,
         auth_mode=args.auth_mode,
+    )
+    publish_tools_to_agent_registry(
+        project_id=args.project_id,
+        project_number=args.project_number,
+        collection_id=args.collection_id,
     )
     return 0
 

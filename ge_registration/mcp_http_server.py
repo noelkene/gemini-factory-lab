@@ -106,9 +106,46 @@ def build_handler(spec: dict[str, Any], auth_token: str | None = None):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
+        def do_DELETE(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/mcp":
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self._send_json(404, {"error": "Not found"})
+
+        def do_HEAD(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path in ("/healthz", "/health"):
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if parsed.path in ("/oauth/authorize", "/authorize"):
+                qs = urllib.parse.parse_qs(parsed.query)
+                redirect_uri = (qs.get("redirect_uri") or [""])[0]
+                state = (qs.get("state") or [""])[0]
+                if not redirect_uri:
+                    self.send_response(400)
+                    self.end_headers()
+                    return
+                code = f"sandbox-auth-{uuid.uuid4().hex[:12]}"
+                sep = "&" if "?" in redirect_uri else "?"
+                loc = f"{redirect_uri}{sep}code={urllib.parse.quote(code)}"
+                if state:
+                    loc += f"&state={urllib.parse.quote(state)}"
+                self.send_response(302)
+                self.send_header("Location", loc)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(404)
+            self.end_headers()
+
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
-            if parsed.path == "/healthz":
+            if parsed.path in ("/healthz", "/health"):
                 self._send_json(200, {"status": "ok", "server": spec["server_id"], "tools": len(spec["tools"])})
                 return
             if parsed.path in ("/oauth/authorize", "/authorize"):
