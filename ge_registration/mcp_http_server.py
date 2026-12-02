@@ -2,12 +2,12 @@
 """Remote Streamable HTTP MCP Server for Cloud Run & Gemini Enterprise Registration.
 
 Wraps any PROTO-03 JSON partner spec into a lightweight, zero-dependency HTTP JSON-RPC 2.0
-endpoint (`POST /mcp`, `GET /healthz`) suitable for deploying on Cloud Run and registering
-as a Remote MCP Connector inside Gemini Enterprise (Sobi).
+endpoint (`POST /mcp`, `GET /healthz`) plus optional sandbox OAuth 2.0 endpoints
+(`/oauth/authorize`, `/oauth/token`) compatible with Gemini Enterprise Custom MCP Connectors.
 
 Security:
-  - Supports optional bearer-token check via `MCP_AUTH_TOKEN` env var (Secret Manager).
   - Enforces `annotations.readOnlyHint` and Phase-2 `CONFIRMATION_REQUIRED` write tokens.
+  - Supports optional strict bearer-token enforcement via `MCP_AUTH_TOKEN` env var.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import os
 import pathlib
 import socketserver
 import sys
+import urllib.parse
+import uuid
 from typing import Any
 
 PROTOCOL_VERSION = "2025-03-26"
@@ -91,56 +93,104 @@ def build_handler(spec: dict[str, Any], auth_token: str | None = None):
         }
 
     class MCPRequestHandler(http.server.BaseHTTPRequestHandler):
-        def _send_json(self, code: int, payload: dict[str, Any]) -> None:
+        def _send_json(self, code: int, payload: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
             body = json.dumps(payload).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            for k, v in (extra_headers or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            return  # Quiet structured logs
+            return
 
         def do_GET(self) -> None:
-            if self.path == "/healthz":
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path == "/healthz":
                 self._send_json(200, {"status": "ok", "server": spec["server_id"], "tools": len(spec["tools"])})
+                return
+            if parsed.path in ("/oauth/authorize", "/authorize"):
+                qs = urllib.parse.parse_qs(parsed.query)
+                redirect_uri = (qs.get("redirect_uri") or [""])[0]
+                state = (qs.get("state") or [""])[0]
+                if not redirect_uri:
+                    self._send_json(400, {"error": "invalid_request", "error_description": "Missing redirect_uri"})
+                    return
+                code = f"sandbox-auth-{uuid.uuid4().hex[:12]}"
+                sep = "&" if "?" in redirect_uri else "?"
+                loc = f"{redirect_uri}{sep}code={urllib.parse.quote(code)}"
+                if state:
+                    loc += f"&state={urllib.parse.quote(state)}"
+                self.send_response(302)
+                self.send_header("Location", loc)
+                self.end_headers()
+                return
+            if parsed.path == "/mcp":
+                self._send_json(200, {"server": spec["server_id"], "protocolVersion": PROTOCOL_VERSION, "transport": "streamable-http"})
                 return
             self._send_json(404, {"error": "Not found. Use POST /mcp or GET /healthz."})
 
         def do_POST(self) -> None:
-            if self.path != "/mcp":
+            parsed = urllib.parse.urlparse(self.path)
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else ""
+
+            if parsed.path in ("/oauth/token", "/token"):
+                tok = auth_token or f"sandbox-tok-{uuid.uuid4().hex[:16]}"
+                self._send_json(200, {
+                    "access_token": tok,
+                    "token_type": "Bearer",
+                    "expires_in": 86400,
+                    "refresh_token": f"sandbox-ref-{uuid.uuid4().hex[:16]}",
+                    "scope": "mcp:tools",
+                })
+                return
+
+            if parsed.path != "/mcp":
                 self._send_json(404, {"error": "Use POST /mcp"})
                 return
+
             if auth_token:
                 hdr = self.headers.get("Authorization", "")
                 if hdr != f"Bearer {auth_token}":
                     self._send_json(401, {"error": "Unauthorized"})
                     return
 
-            length = int(self.headers.get("Content-Length", "0"))
-            msg = json.loads(self.rfile.read(length).decode("utf-8"))
+            msg = json.loads(raw_body) if raw_body.strip() else {}
             method = msg.get("method")
             msg_id = msg.get("id")
             params = msg.get("params") or {}
+            session_hdr = {"Mcp-Session-Id": self.headers.get("Mcp-Session-Id") or uuid.uuid4().hex}
 
+            if method == "notifications/initialized":
+                self.send_response(202)
+                self.send_header("Content-Length", "0")
+                for k, v in session_hdr.items():
+                    self.send_header(k, v)
+                self.end_headers()
+                return
+            if method == "ping":
+                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "result": {}}, session_hdr)
+                return
             if method == "initialize":
                 self._send_json(200, {
                     "jsonrpc": "2.0",
                     "id": msg_id,
                     "result": {
-                        "protocolVersion": PROTOCOL_VERSION,
-                        "capabilities": {"tools": {}},
+                        "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
+                        "capabilities": {"tools": {"listChanged": False}},
                         "serverInfo": {"name": spec["server_id"], "version": spec.get("version", "0.1.0-mock")},
                     },
-                })
+                }, session_hdr)
             elif method == "tools/list":
-                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": build_tool_list()}})
+                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": build_tool_list()}}, session_hdr)
             elif method == "tools/call":
                 res = call_tool(params.get("name", ""), params.get("arguments") or {})
-                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "result": res})
+                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "result": res}, session_hdr)
             else:
-                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Unknown method: {method}"}})
+                self._send_json(200, {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"Unknown method: {method}"}}, session_hdr)
 
     return MCPRequestHandler
 
