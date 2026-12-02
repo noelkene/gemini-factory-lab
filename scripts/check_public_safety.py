@@ -16,7 +16,8 @@ import sys
 BLOCKED_PATTERNS = [
     (r"@google\.com\b", "Internal corporate email address"),
     (r"\bgo/[a-z0-9][a-z0-9_-]{2,}\b", "Internal go/ shortlink"),
-    (r"partner-engg-agents", "Internal GCP project ID"),
+    (r"partner-engg-agents|partner-engg-sobi|166797163813", "Internal GCP project ID or number"),
+    (r"14ZH-iLIZ-2-Hh-yn5T6sJ6xWFaA6GoEd|1wi7TBB_uQTG-e5QB1EMfZCLn4Fxq_KX4queZ1w3pqBI", "Private Drive outbox ID"),
     (r"gf-hub-v2-\d+\.us-central1\.run\.app", "Internal Cloud Run service URL"),
     (r"1ZXZ8v85rhkZWlbYc4FfsPbsSgQoJa_YR", "Internal Google Drive folder ID"),
     (r"1L-uRJySb8m4iOfdyQ64uPY3-f6hj4MTnnjIjasHHhEU", "Internal EAP tracker ID"),

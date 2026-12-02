@@ -1,0 +1,31 @@
+{
+  "catalog_name": "synthetic_enterprise_25_tool_dump",
+  "description": "Simulates a bloated 25-tool multi-partner enterprise API wrapper catalog to benchmark PROTO-02 hierarchical routing.",
+  "tools": [
+    {"name": "query_error_logs", "domain": "observability", "read_only": true, "tags": ["alert", "log", "outage"], "description": "Search production error logs and latency spikes by service."},
+    {"name": "get_service_slo_burn", "domain": "observability", "read_only": true, "tags": ["alert", "service", "slo"], "description": "Fetch 24h error budget burn rate for a microservice."},
+    {"name": "list_active_monitors", "domain": "observability", "read_only": true, "tags": ["alert", "service"], "description": "List firing observability alerts across regions."},
+    {"name": "fetch_oncall_runbook", "domain": "eng", "read_only": true, "tags": ["runbook", "outage", "incident"], "description": "Retrieve failover and triage runbook from engineering wiki."},
+    {"name": "list_recent_deployments", "domain": "eng", "read_only": true, "tags": ["service", "outage"], "description": "Return recent CI/CD deploys and commit SHAs for a service."},
+    {"name": "create_incident_ticket", "domain": "itsm", "read_only": false, "tags": ["incident", "ticket", "outage"], "description": "Create a P1/P2 ITSM incident ticket (requires human confirmation)."},
+    {"name": "get_open_escalations", "domain": "itsm", "read_only": true, "tags": ["escalation", "ticket", "risk"], "description": "List open customer or internal escalations by priority."},
+    {"name": "create_it_access_request", "domain": "itsm", "read_only": false, "tags": ["onboard", "access", "ticket"], "description": "Provision laptop and SaaS access request for a new hire (requires confirmation)."},
+    {"name": "list_cmdb_assets", "domain": "itsm", "read_only": true, "tags": ["service", "asset"], "description": "Query CMDB hardware and software inventory records."},
+    {"name": "update_postmortem_doc", "domain": "eng", "read_only": false, "tags": ["postmortem", "incident"], "description": "Append timeline notes to an incident postmortem (requires confirmation)."},
+    {"name": "get_employee_profile", "domain": "hr", "read_only": true, "tags": ["employee", "onboard", "hr"], "description": "Fetch employee org hierarchy, start date, and manager info."},
+    {"name": "get_pto_balance", "domain": "hr", "read_only": true, "tags": ["leave", "pto", "hr"], "description": "Check employee paid time off balance and accrual policy."},
+    {"name": "search_hr_policies", "domain": "hr", "read_only": true, "tags": ["policy", "hr", "onboard"], "description": "Search approved HR handbooks, benefits, and onboarding policies."},
+    {"name": "trigger_badge_provisioning", "domain": "hr", "read_only": false, "tags": ["badge", "onboard", "access"], "description": "Queue office badge activation for a new hire (requires confirmation)."},
+    {"name": "post_welcome_message", "domain": "comms", "read_only": false, "tags": ["welcome", "onboard"], "description": "Draft and post a team welcome announcement (requires confirmation)."},
+    {"name": "get_crm_account_health", "domain": "crm", "read_only": true, "tags": ["account", "renewal", "health", "risk"], "description": "Retrieve CRM renewal date, ARR, seat utilization, and health score."},
+    {"name": "list_open_opportunities", "domain": "crm", "read_only": true, "tags": ["opportunity", "account", "renewal"], "description": "Fetch active expansion and renewal opportunities for an account."},
+    {"name": "get_contract_terms_summary", "domain": "crm", "read_only": true, "tags": ["contract", "renewal"], "description": "Read key commercial renewal clauses and seat tiers."},
+    {"name": "get_project_milestones", "domain": "project", "read_only": true, "tags": ["health", "risk", "account"], "description": "Check implementation plan milestones and red/amber tasks."},
+    {"name": "get_company_credit_risk", "domain": "intel", "read_only": true, "tags": ["credit", "risk", "account", "renewal"], "description": "Pull firmographic and financial risk signals for an enterprise account."},
+    {"name": "list_lakehouse_catalogs", "domain": "data", "read_only": true, "tags": ["catalog", "sql", "warehouse"], "description": "List available lakehouse catalogs and schemas."},
+    {"name": "run_readonly_sql", "domain": "data", "read_only": true, "tags": ["sql", "warehouse", "pipeline"], "description": "Run governed read-only SQL analytics query."},
+    {"name": "get_pipeline_sla_status", "domain": "data", "read_only": true, "tags": ["pipeline", "warehouse"], "description": "Inspect ETL/Spark pipeline run freshness and failures."},
+    {"name": "query_token_finops", "domain": "finops", "read_only": true, "tags": ["token", "spend", "budget", "cost", "seat"], "description": "Compare monthly 3P LLM token spend against unused bundled enterprise credits."},
+    {"name": "get_erp_vendor_spend", "domain": "erp", "read_only": true, "tags": ["spend", "cost", "budget"], "description": "Query ERP purchase orders and SaaS vendor invoices by cost center."}
+  ]
+}

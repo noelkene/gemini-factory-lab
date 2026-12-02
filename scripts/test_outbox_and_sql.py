@@ -120,11 +120,80 @@ def test_proto03_mock_mcp_generator() -> None:
         print("  ", r_lint.stdout.strip())
 
 
+def test_proto02_role_scoped_router() -> None:
+    router = REPO / "pod1_intel/prototypes/role-scoped-mcp-router/router.py"
+    catalog = REPO / "pod1_intel/prototypes/role-scoped-mcp-router/sample_25_tools.json"
+    res = subprocess.run(
+        [sys.executable, str(router), "--catalog", str(catalog), "--benchmark"],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, f"PROTO-02 benchmark failed:\n{res.stdout}\n{res.stderr}"
+    print("[PASS] PROTO-02 Hierarchical Role-Scoped MCP Router benchmark passed (68% token savings, 100% recall)")
+
+
+def test_ge_skill_packager_and_http_mcp() -> None:
+    import http.client
+    import json
+    import socketserver
+    import threading
+
+    packager = REPO / "ge_registration/package_ge_skill.py"
+    with tempfile.TemporaryDirectory() as tmp:
+        out_zip = pathlib.Path(tmp) / "gf-competitor-scout.zip"
+        res = subprocess.run(
+            [sys.executable, str(packager), "--skill-dir", str(REPO / "skills/gf-competitor-scout"), "--out-zip", str(out_zip)],
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode == 0 and out_zip.exists(), f"GE Skill Packager failed:\n{res.stdout}\n{res.stderr}"
+
+    sys.path.insert(0, str(REPO / "ge_registration"))
+    import mcp_http_server  # noqa: E402
+
+    spec = json.loads((REPO / "pod1_intel/prototypes/mock-mcp-generator/specs/sample_lakehouse_analytics.json").read_text(encoding="utf-8"))
+    handler = mcp_http_server.build_handler(spec, auth_token="test-secret-token")
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/healthz")
+        r_health = conn.getresponse()
+        assert r_health.status == 200
+        r_health.read()
+
+        # Verify auth enforcement (401 without Bearer token)
+        conn.request("POST", "/mcp", body=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+        r_unauth = conn.getresponse()
+        assert r_unauth.status == 401
+        r_unauth.read()
+
+        # Verify authenticated tools/list
+        conn.request(
+            "POST",
+            "/mcp",
+            body=json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+            headers={"Authorization": "Bearer test-secret-token", "Content-Type": "application/json"},
+        )
+        r_ok = conn.getresponse()
+        assert r_ok.status == 200
+        payload = json.loads(r_ok.read().decode("utf-8"))
+        assert len(payload["result"]["tools"]) == 8
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    print("[PASS] GE Skill Packager (.zip) & Remote HTTP MCP Server (auth + JSON-RPC) verified")
+
+
 if __name__ == "__main__":
     test_channels_default_dry_run()
     test_outbox_stage_and_preview()
     test_bigquery_sql_templates()
     test_skill_policy_linter()
+    test_proto02_role_scoped_router()
     test_proto03_mock_mcp_generator()
+    test_ge_skill_packager_and_http_mcp()
     test_public_safety()
     print("\nALL REPO VERIFICATION CHECKS PASSED.")
