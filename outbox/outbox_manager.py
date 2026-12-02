@@ -182,7 +182,35 @@ def main(argv: list[str] | None = None) -> int:
     p_ch = sub.add_parser("channels", help="Show current channel rollout modes")
     p_ch.add_argument("--config", type=pathlib.Path, default=pathlib.Path("config/channels.yaml"))
 
+    p_stage = sub.add_parser("stage", help="Stage a single dry-run action from CLI flags")
+    p_stage.add_argument("--outbox-dir", type=pathlib.Path, default=pathlib.Path("local_private/staging_outbox"))
+    p_stage.add_argument("--config", type=pathlib.Path, default=pathlib.Path("config/channels.yaml"))
+    p_stage.add_argument("--channel", required=True)
+    p_stage.add_argument("--agent-id", required=True)
+    p_stage.add_argument("--title", required=True)
+    p_stage.add_argument("--target-system", required=True)
+    p_stage.add_argument("--recipients", default="", help="Comma-separated intended recipients")
+    p_stage.add_argument("--action", required=True)
+    p_stage.add_argument("--rationale", required=True)
+    p_stage.add_argument("--payload-json", default="{}", help="JSON string for diff_or_payload")
+
     args = parser.parse_args(argv)
+    if args.cmd == "stage":
+        recipients = [r.strip() for r in args.recipients.split(",") if r.strip()]
+        out_file = stage_item(
+            outbox_dir=args.outbox_dir,
+            channel=args.channel,
+            agent_id=args.agent_id,
+            title=args.title,
+            target_system=args.target_system,
+            intended_recipients=recipients,
+            proposed_action=args.action,
+            diff_or_payload=json.loads(args.payload_json),
+            rationale=args.rationale,
+            config_path=args.config,
+        )
+        print(f"Staged dry-run item: {out_file}")
+        return 0
     if args.cmd == "preview":
         out_md = args.output or (args.outbox_dir / "OUTBOX_PREVIEW.md")
         render_preview_markdown(args.outbox_dir, out_md)
