@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Parameterized Gemini Enterprise (Sobi) & BigQuery Golden View Deployment Script.
-# Works on Cloudtop (after `sudo apt-get install -y google-cloud-cli`) or Google Cloud Shell.
+# Works on Cloudtop (with `google-cloud-cli` + ADC) or Google Cloud Shell.
 #
 # Usage:
 #   source local_private/ge_registration.env
@@ -34,14 +34,37 @@ if ! command -v gcloud >/dev/null 2>&1; then
   exit 1
 fi
 
+# Prefer ADC token on Cloudtop because `gcloud auth print-access-token` is CBA/mTLS-bound
+# and rejected by direct REST/curl calls with ACCESS_TOKEN_TYPE_UNSUPPORTED.
+ACCESS_TOKEN=""
+if ACCESS_TOKEN="$(gcloud auth application-default print-access-token 2>/dev/null)"; then
+  TOKEN_SRC="ADC"
+else
+  echo ""
+  echo "NOTE: Application Default Credentials (ADC) are not configured yet."
+  echo "      On Cloudtop (CBA-enforced), REST calls to Discovery Engine and BigQuery require ADC."
+  echo "      Run once in your terminal:"
+  echo "        gcloud auth application-default login --no-launch-browser"
+  echo "        gcloud auth application-default set-quota-project ${GOOGLE_CLOUD_PROJECT}"
+  echo ""
+  ACCESS_TOKEN="$(gcloud auth print-access-token 2>/dev/null || true)"
+  TOKEN_SRC="gcloud_cba"
+fi
+
 echo ""
-echo "=== 2. Discovering Gemini Enterprise Config ID (CID) ==="
-ACCESS_TOKEN="$(gcloud auth print-access-token)"
+echo "=== 2. Discovering Gemini Enterprise Config ID (CID) [token=${TOKEN_SRC}] ==="
 WIDGET_URL="https://discoveryengine.googleapis.com/v1alpha/projects/${GOOGLE_CLOUD_PROJECT_NUMBER}/locations/global/collections/default_collection/engines/${GEMINI_ENTERPRISE_APP_ID}/widgetConfigs/default_search_widget_config"
 
-CID="$(curl -sS -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+RAW_WIDGET="$(curl -sS -H "Authorization: Bearer ${ACCESS_TOKEN}" \
   -H "X-Goog-User-Project: ${GOOGLE_CLOUD_PROJECT}" \
-  "${WIDGET_URL}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("configId",""))' || true)"
+  "${WIDGET_URL}" || true)"
+
+CID="$(printf '%s' "${RAW_WIDGET}" | python3 -c 'import json,sys
+try:
+  d = json.load(sys.stdin)
+  print(d.get("configId", ""))
+except Exception:
+  pass' || true)"
 
 if [ -n "$CID" ]; then
   echo "Discovered Gemini Enterprise CID: ${CID}"
@@ -49,7 +72,14 @@ if [ -n "$CID" ]; then
   echo "  -> Upload Skill .zip Bundles:      https://enterprise.gemini.google.com/cid/${CID}/customize/skills"
   echo "  -> Manage Plugins:                 https://enterprise.gemini.google.com/cid/${CID}/customize/plugins"
 else
-  echo "Could not auto-read configId (verify 'gcloud auth login' and Discovery Engine IAM access on ${GOOGLE_CLOUD_PROJECT})."
+  echo "Could not auto-read configId from ${GEMINI_ENTERPRISE_APP_ID}."
+  printf '%s' "${RAW_WIDGET}" | python3 -c 'import json,sys
+try:
+  err = json.load(sys.stdin).get("error", {})
+  if err:
+    print(f"  API response: HTTP {err.get(\"code\")} {err.get(\"status\")} — {err.get(\"message\")}")
+except Exception:
+  pass' || true
 fi
 
 if [[ "${1:-}" == "--deploy-mcp" ]]; then
@@ -87,11 +117,43 @@ if [[ "${1:-}" == "--deploy-bq" || "${4:-}" == "--deploy-bq" ]]; then
   export BQ_PROJECT="${BQ_PROJECT:-$GOOGLE_CLOUD_PROJECT}"
   export BQ_DATASET="${BQ_DATASET:-gf_swarm_golden}"
   echo ""
-  echo "=== 4. Deploying BigQuery Golden Views into ${BQ_PROJECT}.${BQ_DATASET} ==="
+  echo "=== 4. Deploying BigQuery Golden Views into ${BQ_PROJECT}.${BQ_DATASET} [token=${TOKEN_SRC}] ==="
+  if [ "$TOKEN_SRC" != "ADC" ]; then
+    echo "ERROR: Run 'gcloud auth application-default login --no-launch-browser' first so BigQuery REST calls succeed on CBA Cloudtops."
+    exit 1
+  fi
   for sql in "$REPO_ROOT"/bigquery/0*.sql; do
     echo "Applying $(basename "$sql")..."
-    python3 -c 'import os, pathlib, sys; s = pathlib.Path(sys.argv[1]).read_text(); print(s.replace("${BQ_PROJECT}", os.environ["BQ_PROJECT"]).replace("${BQ_DATASET}", os.environ["BQ_DATASET"]))' "$sql" \
-      | bq query --project_id="${BQ_PROJECT}" --use_legacy_sql=false
+    python3 - "$sql" "$BQ_PROJECT" "$BQ_DATASET" "$ACCESS_TOKEN" <<'PYEOF'
+import json, pathlib, sys, urllib.error, urllib.request
+sql_path, project, dataset, token = sys.argv[1:5]
+query = (
+    pathlib.Path(sql_path)
+    .read_text(encoding="utf-8")
+    .replace("${BQ_PROJECT}", project)
+    .replace("${BQ_DATASET}", dataset)
+)
+url = f"https://bigquery.googleapis.com/bigquery/v2/projects/{project}/queries"
+body = json.dumps({"query": query, "useLegacySql": False, "timeoutMs": 60000}).encode("utf-8")
+req = urllib.request.Request(
+    url,
+    data=body,
+    method="POST",
+    headers={
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "X-Goog-User-Project": project,
+    },
+)
+try:
+    with urllib.request.urlopen(req, timeout=65) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+        print(f"  [OK] jobComplete={res.get('jobComplete')} jobId={res.get('jobReference', {}).get('jobId')}")
+except urllib.error.HTTPError as e:
+    err_body = e.read().decode("utf-8", errors="replace")
+    print(f"  [FAIL] HTTP {e.code}: {err_body[:500]}", file=sys.stderr)
+    sys.exit(1)
+PYEOF
   done
   echo "BigQuery Golden Views deployed cleanly."
 fi
