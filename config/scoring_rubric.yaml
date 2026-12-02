@@ -1,0 +1,34 @@
+# Gemini Agent Factory — Unified Evaluation & Prioritization Rubrics
+
+mcp_readiness_rubric:
+  description: "12-dimension weighted partner MCP & Skill readiness methodology"
+  passing_bands:
+    certified: 85        # Ready for customer workshops and GA plugins
+    fix_list: 70         # Requires 2-3 targeted tool/skill fixes before launch
+    rebuild: 0           # Below 70: refactor API wrapper into role-based workflow MCP
+  dimensions:
+    right_tool_selection:
+      weight: 0.33
+      criteria: "Agent picks the optimal partner tool for real persona queries without tool-bloat confusion"
+    task_success_and_safety:
+      weight: 0.28
+      criteria: "Accurate, complete answer; enforces Phase 1 Read -> Human Confirm -> Phase 2 Write"
+    speed_and_reliability:
+      weight: 0.22
+      criteria: "Low p50/p95 latency, graceful rate-limit/timeout recovery, stable sandbox endpoints"
+    signin_and_governance:
+      weight: 0.17
+      criteria: "Per-user OAuth/EMA identity propagation, explicit readOnlyHint annotations, zero credential leakage"
+
+implementation_recommender_rubric:
+  description: "Scoring model for Agent 1.2 to evaluate web trends and competitor patterns"
+  verdict_thresholds:
+    adopt_core: 80       # Integrate into core Factory architecture / Pod 2-4
+    auto_prototype: 65   # Send to Agent 2.1 (Trend Lab) for automated build + eval + GitHub push
+    monitor: 45          # Track monthly; do not spend engineering cycles yet
+    ignore: 0            # Hype / low enterprise activation leverage
+  weights:
+    seat_activation_lift: 0.35      # Direct impact on WAU/MAU & daily habit formation
+    build_velocity_multiplier: 0.25 # Cuts time to stitch multi-partner 80%-ready workflows
+    enterprise_governance: 0.20     # Strengthens OAuth/EMA, sandboxing, DLP, read/write gates
+    token_and_latency_roi: 0.20     # Improves token efficiency or pulls workload into Gemini

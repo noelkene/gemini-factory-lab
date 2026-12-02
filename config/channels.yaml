@@ -1,0 +1,59 @@
+# Outbound Channel Rollout Configuration
+# Modes:
+#   dry_run            -> Write proposed action + diff ONLY to local_private/staging_outbox/ (Owner review only)
+#   approval_required  -> Stage in Hub Approvals UI; requires explicit 1-click owner sign-off before execution
+#   live               -> Autonomous execution permitted within tool bounds
+#
+# Default policy: ALL team-facing, partner-facing, and state-mutating channels start in dry_run.
+
+owner_handle: factory_owner
+default_outbox_dir: local_private/staging_outbox
+
+channels:
+  hub_card_updates:
+    description: "Create/update workstream cards, checklists, and partner RAG status in Factory Hub"
+    mode: dry_run
+    target_system: "factory_hub_bigquery"
+    owner_only_preview: true
+
+  partner_upgrade_proposals:
+    description: "Send per-partner MCP/Skill/A2UI upgrade briefs to PDMs or external partners"
+    mode: dry_run
+    target_system: "google_docs_and_gmail"
+    owner_only_preview: true
+
+  field_reach_dms:
+    description: "1:1 Chat mobilization DMs to FSRs, CEs, and FDEs for workshops"
+    mode: dry_run
+    target_system: "google_chat"
+    owner_only_preview: true
+
+  fde_enablement_kits:
+    description: "Publish FDE launch kits, admin setup guides, and EAP customer packs"
+    mode: dry_run
+    target_system: "google_drive"
+    owner_only_preview: true
+
+  workshop_customer_packets:
+    description: "Stage customer-specific 80%-ready workshop briefs and sandbox invites"
+    mode: dry_run
+    target_system: "google_drive_and_sandbox"
+    owner_only_preview: true
+
+  roadmap_feature_requests:
+    description: "File or update product/partner feature requests weighted by blocked ARR/seats"
+    mode: dry_run
+    target_system: "issue_tracker"
+    owner_only_preview: true
+
+  trend_lab_github_prototypes:
+    description: "Auto-build and commit sanitized public trend prototypes after Pod 3 eval passes (>=85)"
+    mode: dry_run
+    target_system: "github_noelkene_gemini_factory_lab"
+    owner_only_preview: true
+
+  internal_read_only_research:
+    description: "Web scanning, public repo inspection, and read-only BigQuery Golden View queries"
+    mode: live
+    target_system: "read_only_analytics"
+    owner_only_preview: true

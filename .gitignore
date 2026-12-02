@@ -1,0 +1,17 @@
+# Strictly ignore ALL private/internal data, real customer briefs, and staging outboxes
+local_private/
+*.private.json
+*.private.md
+*.private.yaml
+*.secret.*
+.env
+.env.*
+credentials/
+secrets/
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+*.log

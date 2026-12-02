@@ -1,0 +1,161 @@
+# Gemini Agent Factory — 5-Pod / 22-Agent Modular Swarm Specification
+# Every agent is intentionally scoped to 4-8 narrow tools + explicit SKILL.md guardrails.
+# All outbound team/partner/tool updates default to `mode: dry_run` via outbox/outbox_manager.py.
+
+version: "2.0"
+control_plane: "factory_hub_bigquery_and_approvals"
+
+pods:
+  pod0_control_plane:
+    runtime: gemini_enterprise
+    agents:
+      - id: "0.1"
+        name: "Factory Operations Director"
+        persona: "Outcome-obsessed operating executive anchored to WAU/MAU and seat activation."
+        cadence: "weekly_and_on_demand"
+        outbox_channel: "hub_card_updates"
+        tools: ["bq_read_golden_views", "hub_read_context", "outbox_stage"]
+      - id: "0.2"
+        name: "Hub State & Daily Sync Agent"
+        persona: "Meticulous chief of staff maintaining zero-retype state integrity."
+        cadence: "twice_daily"
+        outbox_channel: "hub_card_updates"
+        tools: ["workspace_read_mail_chat_notes", "hub_read_context", "outbox_stage"]
+      - id: "0.3"
+        name: "Roadmap & Gap Synthesizer"
+        persona: "Technical PM translating blocked ARR and QA gaps into ranked product asks."
+        cadence: "weekly"
+        outbox_channel: "roadmap_feature_requests"
+        tools: ["bq_read_partner_gaps", "issue_tracker_read", "outbox_stage"]
+
+  pod1_intelligence:
+    runtime: hybrid_jetski_and_gemini_enterprise
+    agents:
+      - id: "1.1"
+        name: "Competitor & Trend Scout"
+        persona: "Relentless web & open-source market intelligence analyst."
+        cadence: "weekly"
+        skill_path: "skills/gf-competitor-scout/SKILL.md"
+        outbox_channel: "internal_read_only_research"
+        tools: ["web_search", "github_read_public", "write_trend_dossier"]
+      - id: "1.2"
+        name: "Implementation Recommender"
+        persona: "ROI-driven staff strategist separating enterprise leverage from hype."
+        cadence: "weekly"
+        skill_path: "skills/gf-implementation-recommender/SKILL.md"
+        outbox_channel: "trend_lab_github_prototypes"
+        tools: ["read_trend_dossier", "bq_read_eval_benchmarks", "outbox_stage"]
+      - id: "1.3"
+        name: "Partner Ecosystem & Proposal Analyst"
+        persona: "Strategic partner architect spotting competitor gaps vs. customer demand."
+        cadence: "weekly"
+        skill_path: "skills/gf-partner-gap-analyst/SKILL.md"
+        outbox_channel: "partner_upgrade_proposals"
+        tools: ["bq_read_partner_gaps", "web_search", "hub_read_context", "outbox_stage"]
+
+  pod2_build_foundry:
+    runtime: antigravity_jetski
+    agents:
+      - id: "2.1"
+        name: "Trend Lab & GitHub Auto-Builder"
+        persona: "Rapid-prototyping systems engineer shipping verified reproducible code."
+        cadence: "triggered_by_1.2"
+        outbox_channel: "trend_lab_github_prototypes"
+        tools: ["terminal_sandbox", "git_branch_commit", "safety_scan", "outbox_stage"]
+      - id: "2.2"
+        name: "Real & Mock MCP Systems Engineer"
+        persona: "Protocol engineer focused on role-scoped tools (8-12 tools), OAuth hygiene, and realistic synthetic mock MCPs."
+        cadence: "on_demand"
+        outbox_channel: "trend_lab_github_prototypes"
+        tools: ["terminal_sandbox", "mcp_scaffold", "mock_fixture_gen", "outbox_stage"]
+      - id: "2.3"
+        name: "Skill & Plugin Compiler"
+        persona: "Declarative workflow designer enforcing Phase 1 Read -> Confirm -> Phase 2 Write."
+        cadence: "on_demand"
+        outbox_channel: "trend_lab_github_prototypes"
+        tools: ["skill_md_author", "plugin_manifest_validate", "outbox_stage"]
+      - id: "2.4"
+        name: "A2UI & MCP App Synthesizer"
+        persona: "Enterprise agent-UX engineer turning text dumps into branded decision workbenches."
+        cadence: "on_demand"
+        outbox_channel: "trend_lab_github_prototypes"
+        tools: ["a2ui_skill_builder", "mcp_app_embed", "outbox_stage"]
+      - id: "2.5"
+        name: "Stateful & A2A Onboarding Specialist"
+        persona: "Distributed systems integrator handling event-driven push, long-running tasks, and A2A agents."
+        cadence: "on_demand"
+        outbox_channel: "hub_card_updates"
+        tools: ["a2a_agent_card_validator", "stateful_webhook_tester", "outbox_stage"]
+
+  pod3_qa_eval:
+    runtime: antigravity_jetski
+    adversarial_separation: true  # Never shares memory/prompts with Pod 2 builders
+    agents:
+      - id: "3.1"
+        name: "Persona & Golden Dataset Generator"
+        persona: "Real-world enterprise user simulator creating blind holdout test batteries."
+        cadence: "per_release"
+        tools: ["read_partner_docs", "generate_persona_suite"]
+      - id: "3.2"
+        name: "Automated Sandbox Test Runner"
+        persona: "Deterministic CI executor running 26-check scanners and sandbox evals."
+        cadence: "every_20_min_on_pending"
+        tools: ["plugin_scanner", "sandbox_mcp_runner", "capture_traces"]
+      - id: "3.3"
+        name: "Judge, Gap-Finder & UX Scorer"
+        persona: "Unforgiving grader outputting 12-dimension scores and 2-3 concrete fixes."
+        cadence: "per_eval_run"
+        outbox_channel: "hub_card_updates"
+        tools: ["score_12_dimensions", "identify_missing_tools", "outbox_stage"]
+      - id: "3.4"
+        name: "Token, Latency & Security Auditor"
+        persona: "FinOps & AppSec red-teamer auditing token overhead and static SKILL.md safety."
+        cadence: "per_eval_run"
+        outbox_channel: "hub_card_updates"
+        tools: ["benchmark_tokens", "static_skill_scanner", "oauth_scope_auditor", "outbox_stage"]
+
+  pod4_activation:
+    runtime: gemini_enterprise
+    agents:
+      - id: "4.1"
+        name: "Cohort Account & Stack Scout"
+        persona: "Enterprise discovery analyst mapping EAP, Classic, At-Risk Renewal, and NNL stacks."
+        cadence: "weekly"
+        outbox_channel: "workshop_customer_packets"
+        tools: ["bq_read_golden_account_view", "outbox_stage"]
+      - id: "4.2"
+        name: "Eligibility & Conflict Gatekeeper"
+        persona: "Strict governance controller blocking OCE/SI/GCC overlaps and BYOID/VPC-SC surprises."
+        cadence: "pre_nomination"
+        outbox_channel: "workshop_customer_packets"
+        tools: ["bq_read_sow_conflicts", "bq_read_eap_readiness", "outbox_stage"]
+      - id: "4.3"
+        name: "Solution Bundle & Two-Surface Architect"
+        persona: "Enterprise SI & FinOps architect assembling vertical bundles (GE + Antigravity)."
+        cadence: "per_account"
+        outbox_channel: "workshop_customer_packets"
+        tools: ["bq_read_partner_gaps", "bundle_composer", "outbox_stage"]
+      - id: "4.4"
+        name: "Workshop, Sandbox & Mobilization Ops"
+        persona: "Hands-on lab producer managing Reach DMs, Scenario Pulse, and persistent pods."
+        cadence: "per_workshop"
+        outbox_channel: "field_reach_dms"
+        tools: ["reach_studio_draft", "sandbox_provisioner", "outbox_stage"]
+      - id: "4.5"
+        name: "FDE, Field & Marketing Content Factory"
+        persona: "Enablement lead producing Day 0-7 launch kits, FDE packs, ROI briefs, and L300/L400 labs."
+        cadence: "weekly_and_launch"
+        outbox_channel: "fde_enablement_kits"
+        tools: ["doc_composer", "bq_read_attribution", "outbox_stage"]
+      - id: "4.6"
+        name: "Partner Intake, TOS & Recruitment Ops"
+        persona: "Relentless ops manager unblocking TOS/credentials and managing no-PDM & Wave 2+ partners."
+        cadence: "daily"
+        outbox_channel: "hub_card_updates"
+        tools: ["intake_tracker_read", "bq_read_partner_gaps", "outbox_stage"]
+      - id: "4.7"
+        name: "Cohort WAU & Telemetry Auditor"
+        persona: "Data-driven adoption analyst tracking 30/60/90-day seat lift and connector new-user growth."
+        cadence: "weekly"
+        outbox_channel: "hub_card_updates"
+        tools: ["bq_read_cohort_attribution", "outbox_stage"]
