@@ -91,10 +91,40 @@ def test_public_safety() -> None:
     print(f"[PASS] {res.stdout.strip()}")
 
 
+def test_proto03_mock_mcp_generator() -> None:
+    gen = REPO / "pod1_intel/prototypes/mock-mcp-generator/generate_mock_mcp.py"
+    spec = REPO / "pod1_intel/prototypes/mock-mcp-generator/specs/sample_lakehouse_analytics.json"
+    linter = REPO / "pod1_intel/prototypes/skill-policy-linter/lint_skill.py"
+    with tempfile.TemporaryDirectory() as tmp:
+        out_dir = pathlib.Path(tmp) / "lakehouse_mock"
+        r_gen = subprocess.run(
+            [sys.executable, str(gen), "--spec", str(spec), "--out", str(out_dir)],
+            capture_output=True,
+            text=True,
+        )
+        assert r_gen.returncode == 0, f"Generator failed:\n{r_gen.stdout}\n{r_gen.stderr}"
+        r_srv = subprocess.run(
+            [sys.executable, str(out_dir / "test_server.py")],
+            capture_output=True,
+            text=True,
+        )
+        assert r_srv.returncode == 0, f"Generated MCP server test failed:\n{r_srv.stdout}\n{r_srv.stderr}"
+        r_lint = subprocess.run(
+            [sys.executable, str(linter), str(out_dir / "SKILL.md")],
+            capture_output=True,
+            text=True,
+        )
+        assert r_lint.returncode == 0, f"Generated SKILL.md failed linter:\n{r_lint.stdout}\n{r_lint.stderr}"
+        print(f"[PASS] PROTO-03 Mock MCP Generator end-to-end verified:")
+        print("  ", r_srv.stdout.strip())
+        print("  ", r_lint.stdout.strip())
+
+
 if __name__ == "__main__":
     test_channels_default_dry_run()
     test_outbox_stage_and_preview()
     test_bigquery_sql_templates()
     test_skill_policy_linter()
+    test_proto03_mock_mcp_generator()
     test_public_safety()
     print("\nALL REPO VERIFICATION CHECKS PASSED.")

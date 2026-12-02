@@ -1,0 +1,158 @@
+{
+  "server_id": "lakehouse-analytics-mock-mcp",
+  "partner_display": "Enterprise Lakehouse Analytics (Synthetic Reference)",
+  "version": "0.1.0-mock",
+  "persona": "Data & FinOps Analyst",
+  "workflow_summary": "Enables 80%-ready simulated analytics and pipeline triage workshops without touching live production clusters. Scoped to 8 role-based tools (6 read-only, 2 human-confirmed writes).",
+  "tools": [
+    {
+      "name": "list_catalogs",
+      "description": "List available Unity/Lakehouse catalogs and schemas accessible to the analyst.",
+      "read_only": true,
+      "input_schema": {
+        "properties": {
+          "environment": {"type": "string", "description": "Filter by env: prod_sim, staging_sim"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "catalogs": [
+          {"name": "ops_telemetry_sim", "schemas": ["grid_load", "fleet_sensors", "incident_kpi"], "owner": "analytics-platform"},
+          {"name": "workforce_sim", "schemas": ["seat_adoption", "hr_onboarding"], "owner": "people-analytics"},
+          {"name": "finops_sim", "schemas": ["llm_token_spend", "warehouse_cost"], "owner": "cloud-finops"}
+        ]
+      }
+    },
+    {
+      "name": "search_tables",
+      "description": "Search catalog tables by keyword or business domain.",
+      "read_only": true,
+      "input_schema": {
+        "properties": {
+          "query": {"type": "string", "description": "Keyword such as 'token', 'adoption', or 'incident'"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "matches": [
+          {"table": "finops_sim.llm_token_spend.monthly_vendor_usage", "rows": 1420, "freshness_mins": 18},
+          {"table": "workforce_sim.seat_adoption.weekly_active_cohorts", "rows": 48500, "freshness_mins": 12},
+          {"table": "ops_telemetry_sim.incident_kpi.regional_sla_summary", "rows": 9200, "freshness_mins": 5}
+        ]
+      }
+    },
+    {
+      "name": "describe_table_schema",
+      "description": "Return column names, types, and PII classification tags for a table.",
+      "read_only": true,
+      "input_schema": {
+        "properties": {
+          "table_name": {"type": "string", "description": "Fully qualified table name"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "table": "finops_sim.llm_token_spend.monthly_vendor_usage",
+        "governance_tag": "INTERNAL_AGGREGATED_NO_PII",
+        "columns": [
+          {"name": "month", "type": "DATE"},
+          {"name": "business_unit", "type": "STRING"},
+          {"name": "vendor", "type": "STRING"},
+          {"name": "monthly_spend_usd", "type": "DECIMAL(12,2)"},
+          {"name": "bundled_credits_unused_usd", "type": "DECIMAL(12,2)"}
+        ]
+      }
+    },
+    {
+      "name": "run_readonly_sql",
+      "description": "Execute a governed read-only SELECT query against the simulated lakehouse warehouse.",
+      "read_only": true,
+      "input_schema": {
+        "properties": {
+          "sql": {"type": "string", "description": "Read-only SQL SELECT statement"},
+          "limit": {"type": "integer", "description": "Row cap (default 50)"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "execution_ms": 210,
+        "rows_returned": 3,
+        "rows": [
+          {"business_unit": "Core Engineering", "third_party_spend_usd": 420000, "unused_bundled_usd": 38000, "active_seats_pct": 19.4},
+          {"business_unit": "Data & Analytics", "third_party_spend_usd": 310000, "unused_bundled_usd": 27000, "active_seats_pct": 24.1},
+          {"business_unit": "Corporate HR & Ops", "third_party_spend_usd": 45000, "unused_bundled_usd": 19000, "active_seats_pct": 14.8}
+        ]
+      }
+    },
+    {
+      "name": "get_pipeline_health",
+      "description": "Check recent ETL/Spark pipeline run status, SLA lag, and error counts.",
+      "read_only": true,
+      "input_schema": {
+        "properties": {
+          "pipeline_name": {"type": "string", "description": "Pipeline identifier or 'all'"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "pipelines": [
+          {"name": "daily_finops_rollup", "status": "SUCCEEDED", "duration_sec": 142, "sla_met": true},
+          {"name": "cohort_wau_refresh", "status": "WARNING_LATE", "duration_sec": 612, "sla_met": false, "root_cause": "Upstream IAM role sync delay"}
+        ]
+      }
+    },
+    {
+      "name": "estimate_query_cost",
+      "description": "Estimate compute credits and latency before running a heavy aggregation or backfill.",
+      "read_only": true,
+      "input_schema": {
+        "properties": {
+          "job_id": {"type": "string", "description": "Job or query identifier"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "estimated_dbu": 1.8,
+        "estimated_cost_usd": 0.94,
+        "estimated_runtime_sec": 35,
+        "recommendation": "Safe for interactive execution on small serverless warehouse"
+      }
+    },
+    {
+      "name": "trigger_backfill_job",
+      "description": "Trigger a controlled pipeline backfill job in the simulated workspace.",
+      "read_only": false,
+      "destructive": false,
+      "input_schema": {
+        "properties": {
+          "target": {"type": "string", "description": "Pipeline name to backfill"},
+          "lookback_days": {"type": "integer", "description": "Days to recompute"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "run_id": "SIM-RUN-20261202-0042",
+        "status": "QUEUED_IN_SANDBOX",
+        "audit_logged": true
+      }
+    },
+    {
+      "name": "create_finops_alert_rule",
+      "description": "Create an automated budget anomaly alert rule for idle seat or 3P token spikes.",
+      "read_only": false,
+      "destructive": false,
+      "input_schema": {
+        "properties": {
+          "target": {"type": "string", "description": "Business unit or workspace"},
+          "threshold_usd": {"type": "number", "description": "Monthly alert threshold in USD"}
+        },
+        "required": []
+      },
+      "mock_response": {
+        "alert_id": "SIM-ALERT-9081",
+        "status": "CREATED_IN_SANDBOX",
+        "notify_channel": "finops-owners-sandbox"
+      }
+    }
+  ]
+}
