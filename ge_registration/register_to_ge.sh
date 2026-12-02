@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Parameterized Gemini Enterprise (Sobi) & BigQuery Golden View Deployment Script.
-# Run in Google Cloud Shell (or any machine with `gcloud` & `bq` authenticated).
+# Works on Cloudtop (after `sudo apt-get install -y google-cloud-cli`) or Google Cloud Shell.
 #
 # Usage:
 #   source local_private/ge_registration.env
@@ -26,6 +26,14 @@ for skill_dir in "$REPO_ROOT"/skills/*; do
   fi
 done
 
+if ! command -v gcloud >/dev/null 2>&1; then
+  echo ""
+  echo "ERROR: 'gcloud' is not installed on this machine."
+  echo "  -> On Cloudtop: run 'sudo apt-get update && sudo apt-get install -y google-cloud-cli && gcloud auth login'"
+  echo "  -> Or run this script in Google Cloud Shell (https://shell.cloud.google.com)."
+  exit 1
+fi
+
 echo ""
 echo "=== 2. Discovering Gemini Enterprise Config ID (CID) ==="
 ACCESS_TOKEN="$(gcloud auth print-access-token)"
@@ -33,7 +41,7 @@ WIDGET_URL="https://discoveryengine.googleapis.com/v1alpha/projects/${GOOGLE_CLO
 
 CID="$(curl -sS -H "Authorization: Bearer ${ACCESS_TOKEN}" \
   -H "X-Goog-User-Project: ${GOOGLE_CLOUD_PROJECT}" \
-  "${WIDGET_URL}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("configId",""))')"
+  "${WIDGET_URL}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("configId",""))' || true)"
 
 if [ -n "$CID" ]; then
   echo "Discovered Gemini Enterprise CID: ${CID}"
@@ -41,20 +49,35 @@ if [ -n "$CID" ]; then
   echo "  -> Upload Skill .zip Bundles:      https://enterprise.gemini.google.com/cid/${CID}/customize/skills"
   echo "  -> Manage Plugins:                 https://enterprise.gemini.google.com/cid/${CID}/customize/plugins"
 else
-  echo "Could not auto-read configId (verify Discovery Engine IAM access on ${GOOGLE_CLOUD_PROJECT})."
+  echo "Could not auto-read configId (verify 'gcloud auth login' and Discovery Engine IAM access on ${GOOGLE_CLOUD_PROJECT})."
 fi
 
 if [[ "${1:-}" == "--deploy-mcp" ]]; then
   SERVICE_NAME="${2:?Provide Cloud Run service name}"
   SPEC_PATH="${3:?Provide path to partner spec JSON}"
+  [[ "$SPEC_PATH" = /* ]] || SPEC_PATH="${REPO_ROOT}/${SPEC_PATH}"
+
   echo ""
-  echo "=== 3. Deploying Remote HTTP MCP '${SERVICE_NAME}' to Cloud Run (${GOOGLE_CLOUD_PROJECT}/${GOOGLE_CLOUD_LOCATION}) ==="
+  echo "=== 3. Staging & Deploying Remote HTTP MCP '${SERVICE_NAME}' to Cloud Run (${GOOGLE_CLOUD_PROJECT}/${GOOGLE_CLOUD_LOCATION}) ==="
+  BUILD_DIR="$(mktemp -d)"
+  trap 'rm -rf "$BUILD_DIR"' EXIT
+  cp "$REPO_ROOT/ge_registration/mcp_http_server.py" "$BUILD_DIR/mcp_http_server.py"
+  cp "$SPEC_PATH" "$BUILD_DIR/spec.json"
+  cat > "$BUILD_DIR/Dockerfile" <<'DOCKEREOF'
+FROM python:3.12-slim
+WORKDIR /app
+COPY mcp_http_server.py /app/mcp_http_server.py
+COPY spec.json /app/spec.json
+ENV MCP_SPEC_PATH=/app/spec.json
+ENV PORT=8080
+EXPOSE 8080
+CMD ["python3", "/app/mcp_http_server.py"]
+DOCKEREOF
+
   gcloud run deploy "${SERVICE_NAME}" \
     --project="${GOOGLE_CLOUD_PROJECT}" \
     --region="${GOOGLE_CLOUD_LOCATION}" \
-    --source="${REPO_ROOT}" \
-    --dockerfile="ge_registration/Dockerfile" \
-    --set-build-env-vars="SPEC_SRC=${SPEC_PATH}" \
+    --source="${BUILD_DIR}" \
     --no-allow-unauthenticated
   SVC_URL="$(gcloud run services describe "${SERVICE_NAME}" --project="${GOOGLE_CLOUD_PROJECT}" --region="${GOOGLE_CLOUD_LOCATION}" --format='value(status.url)')"
   echo "Remote MCP Endpoint ready: ${SVC_URL}/mcp"
@@ -67,7 +90,8 @@ if [[ "${1:-}" == "--deploy-bq" || "${4:-}" == "--deploy-bq" ]]; then
   echo "=== 4. Deploying BigQuery Golden Views into ${BQ_PROJECT}.${BQ_DATASET} ==="
   for sql in "$REPO_ROOT"/bigquery/0*.sql; do
     echo "Applying $(basename "$sql")..."
-    envsubst < "$sql" | bq query --project_id="${BQ_PROJECT}" --use_legacy_sql=false
+    python3 -c 'import os, pathlib, sys; s = pathlib.Path(sys.argv[1]).read_text(); print(s.replace("${BQ_PROJECT}", os.environ["BQ_PROJECT"]).replace("${BQ_DATASET}", os.environ["BQ_DATASET"]))' "$sql" \
+      | bq query --project_id="${BQ_PROJECT}" --use_legacy_sql=false
   done
   echo "BigQuery Golden Views deployed cleanly."
 fi
